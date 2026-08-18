@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>区域法人价格测算</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">区域法人价格测算</div>
+    <div class="topbar-hint">智屏 / 空调 · 逐型号毛利率与调整系数测算</div>
+  </header>
+
+  <main class="content">
+    <!-- ── 输入区 ── -->
+    <section class="card" id="input-card">
+      <div class="card-title">① 输入文件 <span class="hint">（路径会自动记忆，下次打开自动填入）</span></div>
+      <div class="file-slots">
+        <div class="slot" data-kind="sap">
+          <span class="slot-label">SAP销售明细</span>
+          <button class="btn" data-action="choose">选择文件</button>
+          <span class="slot-path" data-path></span>
+        </div>
+        <div class="slot" data-kind="tv_cost">
+          <span class="slot-label">智屏净供价</span>
+          <button class="btn" data-action="choose">选择文件</button>
+          <span class="slot-path" data-path></span>
+        </div>
+        <div class="slot" data-kind="ac_cost">
+          <span class="slot-label">空调净供价</span>
+          <button class="btn" data-action="choose">选择文件</button>
+          <span class="slot-path" data-path></span>
+        </div>
+        <div class="slot" data-kind="params">
+          <span class="slot-label">法人参数</span>
+          <button class="btn" data-action="choose">选择文件</button>
+          <button class="btn ghost" data-action="import-params">导入 xlsx</button>
+          <button class="btn ghost" data-action="export-params">导出 xlsx</button>
+          <span class="slot-path" data-path></span>
+        </div>
+      </div>
+
+      <div class="card-title params-title">法人参数 <span class="hint">（点单元格直接修改，自动保存）</span></div>
+      <div id="params-area">
+        <div class="empty-hint">尚未导入法人参数 — 点上方「导入 xlsx」或「选择文件」后自动读取</div>
+      </div>
+
+      <div class="actions">
+        <button class="btn primary big" id="btn-compute">开始测算</button>
+        <span id="compute-status" class="status"></span>
+      </div>
+    </section>
+
+    <!-- ── 结果区 ── -->
+    <section class="card" id="result-card" hidden>
+      <div class="card-title">② 测算结果 <span id="stats-line" class="hint"></span></div>
+      <div class="result-actions">
+        <button class="btn primary" id="btn-export">导出 Excel</button>
+      </div>
+      <div class="table-scroll" id="summary-wrap"></div>
+
+      <div id="detail-card" hidden>
+        <div class="card-title" id="detail-title">逐型号明细</div>
+        <div class="detail-tools">
+          <input id="detail-search" placeholder="搜索型号 / 物料编码…">
+          <button class="btn ghost" id="btn-close-detail">关闭</button>
+        </div>
+        <div class="table-scroll" id="detail-wrap"></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="diagnose.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+[project]
+name = "price-calc-tool"
+version = "1.0.0"
+description = "TCL 区域法人价格测算 — 自动测算桌面应用 (pywebview)"
+requires-python = ">=3.10"
+dependencies = [
+    "pandas",
+    "openpyxl",
+    "pywebview>=6.2.1",
+]
+
+[dependency-groups]
+dev = [
+    "pyinstaller>=6.21.0",
+]
+
+[[tool.uv.index]]
+name = "tsinghua"
+url = "https://pypi.tuna.tsinghua.edu.cn/simple"
+default = true
