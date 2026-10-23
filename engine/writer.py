@@ -303,4 +303,9 @@ def export_excel(output_path, sap_path, tv_cost_path, ac_cost_path, params_df, r
     write_detail_sheet(wb, result['detail_df'])
     write_summary_sheet(wb, result, params_df)
     write_logic_doc(wb)
-    wb.save(output_path)
+    try:
+        wb.save(output_path)
+    except PermissionError:
+        raise WriterError(
+            '输出文件被占用（可能正在 Excel 中打开），请关闭 %s 后重试'
+            % os.path.basename(output_path))

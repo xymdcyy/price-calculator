@@ -116,6 +116,54 @@ def _read_params(params_df):
     return out
 
 
+def _numeric_ratio(series, limit=500):
+    """非空样本中可转 float 的比例；样本为空返回 0.0。"""
+    vals = series.dropna().head(limit)
+    if len(vals) == 0:
+        return 0.0
+    ok = 0
+    for v in vals:
+        try:
+            float(v)
+            ok += 1
+        except (TypeError, ValueError):
+            pass
+    return ok / len(vals)
+
+
+def _code_like_ratio(series, min_len=8, limit=500):
+    """非空样本中"形似物料编码"（去空白后长度 ≥ min_len，如 S1X040400009）的比例。
+    法人代码（76B3 等仅 4 位）不满足，可区分拿错参数表的情况。"""
+    vals = series.dropna().head(limit)
+    if len(vals) == 0:
+        return 0.0
+    return sum(1 for v in vals if len(str(v).strip()) >= min_len) / len(vals)
+
+
+def sanity_check(sap_df, tv_cost_df, ac_cost_df):
+    """输入哨兵：三表都是 header=None 按列位置硬取数，选错文件/列序变更会**静默算错**。
+    轻量抽查（列数下限 + 数值列比例），疑似选错文件时立即报错，而不是算出错误结果。
+    比例阈值取 0.6（宽松），首行表头文本不影响判定。"""
+    problems = []
+    if sap_df.shape[1] < SAP_COL_REVENUE2 + 1:
+        problems.append('SAP明细列数不足(%d)' % sap_df.shape[1])
+    elif (_numeric_ratio(sap_df.iloc[:, SAP_COL_QTY]) < 0.6
+          or _numeric_ratio(sap_df.iloc[:, SAP_COL_REVENUE]) < 0.6):
+        problems.append('SAP明细的数量/收入列大量非数值')
+    if tv_cost_df.shape[1] < TV_COST_PRICE_COL + 1:
+        problems.append('智屏净供价列数不足(%d)' % tv_cost_df.shape[1])
+    elif (_code_like_ratio(tv_cost_df.iloc[:, 0]) < 0.6
+          or _numeric_ratio(tv_cost_df.iloc[:, TV_COST_PRICE_COL]) < 0.6):
+        problems.append('智屏净供价编码/价格列结构不符')
+    if ac_cost_df.shape[1] < AC_COST_PRICE_COL + 1:
+        problems.append('空调净供价列数不足(%d)' % ac_cost_df.shape[1])
+    elif (_code_like_ratio(ac_cost_df.iloc[:, 0]) < 0.6
+          or _numeric_ratio(ac_cost_df.iloc[:, AC_COST_PRICE_COL]) < 0.6):
+        problems.append('空调净供价编码/价格列结构不符')
+    if problems:
+        raise ValueError('输入文件结构异常，疑似选错文件: %s' % '；'.join(problems))
+
+
 def compute(sap_df, tv_cost_df, ac_cost_df, params_df):
     """核心计算：逐型号明细 + 汇总数值。
 

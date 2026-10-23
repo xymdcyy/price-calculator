@@ -101,4 +101,9 @@ def save_params_xlsx(df, path):
     widths = [10, 30, 10, 12, 14, 14, 16, 16, 16, 16]
     for c, w in enumerate(widths, 1):
         ws.column_dimensions[chr(64 + c)].width = w
-    wb.save(path)
+    try:
+        wb.save(path)
+    except PermissionError:
+        raise ParamsError(
+            '文件被占用（可能正在 Excel 中打开），请关闭 %s 后重试'
+            % os.path.basename(path))

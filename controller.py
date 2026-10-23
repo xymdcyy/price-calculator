@@ -6,11 +6,14 @@
 - 计算委托 engine.calc，导出委托 engine.writer
 """
 import json
+import logging
 import os
 
 import pandas as pd
 
 from engine import calc, params as params_mod, writer
+
+log = logging.getLogger(__name__)
 
 # 持久化位置：用户目录（打包后 exe 解压目录是临时的，写那里退出即丢）
 DATA_DIR = os.path.join(os.path.expanduser('~'), '.tcl_price_calc')
@@ -93,6 +96,7 @@ class Controller:
         params_mod.save_params_json(df, PARAMS_JSON)  # 先写盘，失败抛错、内存不变
         self.params_df = df
         self.result = None  # 参数已变，旧结果失效
+        log.info('导入法人参数: %s (%d 个法人)', path, len(df))
         return _clean_records(df)
 
     def export_params(self, path):
@@ -128,6 +132,7 @@ class Controller:
         self.params_df = df
         params_mod.save_params_json(df, PARAMS_JSON)
         self.result = None  # 参数已变，旧结果失效（防止导出新旧混用）
+        log.info('界面编辑参数 %d 项 (warnings=%d)', len(changes), len(warnings))
         return {'records': _clean_records(df), 'warnings': warnings}
 
     def get_params(self):
@@ -152,7 +157,11 @@ class Controller:
         sap = pd.read_excel(self.files['sap'], header=None)
         tv = pd.read_excel(self.files['tv_cost'], header=None)
         ac = pd.read_excel(self.files['ac_cost'], header=None)
+        calc.sanity_check(sap, tv, ac)
+        log.info('run_compute 开始: SAP %d 行 / 智屏 %d 行 / 空调 %d 行 / 参数 %d 法人',
+                 len(sap), len(tv), len(ac), len(self.params_df))
         self.result = calc.compute(sap, tv, ac, self.params_df)
+        log.info('run_compute 完成: %s', self.result['stats'])
         return self.result['stats']
 
     def get_summary(self):
@@ -173,6 +182,7 @@ class Controller:
     def export_excel(self, path):
         if self.result is None:
             raise ValueError('请先测算，再导出 Excel')
+        log.info('导出 Excel: %s', path)
         writer.export_excel(
             path, self.files['sap'], self.files['tv_cost'],
             self.files['ac_cost'], self.params_df, self.result)

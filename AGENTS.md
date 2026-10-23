@@ -79,11 +79,23 @@ pywebview 6.2.1 的 js_api 桥接注入是**独立线程 + evaluate_js 异步执
 js_api 方法在 **pywebview 本地 HTTP server 的请求线程**执行（非 UI 线程、非主线程）。
 阻塞操作（弹窗、长计算）会占住该线程，期间其他 js_api 调用排队——正常现象。
 
-### 5. 持久化位置
+### 5. js_api 公有属性会被 pywebview 递归枚举（桥接 FAILED 第二来源）
+pywebview 生成 JS API 时会**递归遍历 js_api 的所有公有属性**（下划线开头跳过，
+见 `webview/util.py` 的 `get_functions`）。若 `Api` 挂了公有对象属性会踩坑：
+曾用 `self.ctrl` → `Controller.params_df` 是 pandas DataFrame，`.T` 每次返回
+新对象、`id()` 去重失效 → 无限递归 RecursionError（日志可见
+`Error while processing ctrl.params_df.T.T.T...`）→ `_createApi` 被阻塞 →
+`window.pywebview.api` 恒为空 → 诊断条红 + 按钮全无反应。
+
+**规则**：`Api` 类的非方法成员一律下划线开头（`_ctrl`/`_window`），且不要往
+Api 上挂 DataFrame 或深层嵌套对象。症状与第 1 条竞态相似——先查
+`app.log` 有无 `T.T.T` 递归错误，再判断是不是本条。
+
+### 6. 持久化位置
 `controller.py` 的 `DATA_DIR = ~\.tcl_price_calc\`（**用户目录**）。
 **不要**用 `__file__` 推导——PyInstaller onefile 解压目录是临时的，写那里退出即丢。
 
-### 6. 计算边界（设计决策，勿"修复"）
+### 7. 计算边界（设计决策，勿"修复"）
 | 场景 | 行为 | 原因 |
 |------|------|------|
 | 物料编码为空的 SAP 行 | groupby dropna 丢弃 | 与手工表一致（人工列表无空编码），异常数据应上游修正 |
@@ -93,7 +105,7 @@ js_api 方法在 **pywebview 本地 HTTP server 的请求线程**执行（非 UI
 | 86A1 沈阳 | 汇总表调整系数固定 0.3（参数表覆盖列） | 业务约定；明细表仍是计算值 |
 | 参数变更后 | `self.result = None`（旧结果失效） | 防止导出新旧混用（已修过） |
 
-### 7. 诊断手段
+### 8. 诊断手段
 - **日志**：`~\.tcl_price_calc\app.log`（main.py `setup_logging()` 记录后端类型、
   js_api 调用、异常）。exe 无控制台，排查问题先看这个文件
 - **诊断条**：页面底部绿/红小字（桥接状态）
@@ -116,7 +128,11 @@ js_api 方法在 **pywebview 本地 HTTP server 的请求线程**执行（非 UI
      ——注意：#DIV/0! 或空值与应用 None/NaN **语义等价**（两边都"无有效值"）
 3. 容差 1e-6
 
-验证脚本已从项目移除（保持交付物干净），按上述口径重建即可。
+验证已固化为 golden 回归测试：`tests/test_golden.py` 对比 `tests/golden.json` 快照
+（v1.0.0 输出，口径已与手工表逐格验证；1194 行明细 + 33 法人汇总，容差 1e-6，
+None/NaN 语义等价）。`uv run pytest` 约 10 秒完成全量回归。
+**有意变更计算口径时**：改完 calc.py 后运行 `uv run python -m tests.gen_golden`
+重建快照，并人工核对 golden.json 的 diff 是否与预期一致。
 
 ## 六、常见修改任务
 
@@ -134,8 +150,10 @@ js_api 方法在 **pywebview 本地 HTTP server 的请求线程**执行（非 UI
 
 ```powershell
 uv run python main.py                                        # 开发运行
-uv run pyinstaller 法人价格测算.spec --clean --noconfirm      # 打包
+uv run python -m PyInstaller 法人价格测算.spec --clean --noconfirm   # 打包
 uv run python -c "import dialog; print('ok')"                # 冒烟
+uv run pytest -q                                             # golden 回归（约 10s）
+uv run python -m tests.gen_golden                            # 重建 golden 快照（仅改口径时）
 ```
 
 依赖管理一律用 uv（`uv add/remove/sync`），**禁止 pip**（项目约定）。
