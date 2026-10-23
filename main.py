@@ -41,7 +41,9 @@ class Api:
     """JS 可调用桥接层。所有方法返回 JSON 安全结构。"""
 
     def __init__(self, ctrl):
-        self.ctrl = ctrl
+        # ⚠️ 必须下划线开头：pywebview 枚举 js_api 时会递归进入所有公有属性，
+        # ctrl 内含 DataFrame（.T 每次返回新对象）会无限递归，阻塞 api 注入
+        self._ctrl = ctrl
         self._window = None
 
     def _ok(self, **kw):
@@ -54,7 +56,7 @@ class Api:
         """打开文件选择框（Win32 原生对话框，仅 .xlsx），返回路径或 None"""
         title = '选择%s' % FILE_KINDS[kind]
         initial_dir = None
-        cur = self.ctrl.get_files().get(kind)
+        cur = self._ctrl.get_files().get(kind)
         if cur:
             initial_dir = os.path.dirname(cur)
         return dialog.open_file(
@@ -71,8 +73,8 @@ class Api:
     def get_state(self):
         """界面启动时拉取：文件路径记忆 + 是否有参数"""
         return self._ok(
-            files=self.ctrl.get_files(),
-            has_params=self.ctrl.params_df is not None,
+            files=self._ctrl.get_files(),
+            has_params=self._ctrl.params_df is not None,
             file_kinds=FILE_KINDS,
         )
 
@@ -83,9 +85,9 @@ class Api:
             logging.getLogger(__name__).info('choose_file(%s) -> %r', kind, path)
             if not path:
                 return self._ok(path=None)
-            self.ctrl.set_file(kind, path)
+            self._ctrl.set_file(kind, path)
             if kind == 'params':
-                records = self.ctrl.import_params(path)  # 内容同步加载
+                records = self._ctrl.import_params(path)  # 内容同步加载
                 return self._ok(path=path, records=records)
             return self._ok(path=path)
         except Exception as e:
@@ -95,7 +97,7 @@ class Api:
     # ── 法人参数 ──────────────────────────────────────────
     def get_params(self):
         try:
-            records = self.ctrl.get_params()
+            records = self._ctrl.get_params()
             return self._ok(records=records)
         except Exception as e:
             return self._err(e)
@@ -106,7 +108,7 @@ class Api:
             path = self._open_file('params')
             if not path:
                 return self._ok(cancelled=True)
-            records = self.ctrl.import_params(path)
+            records = self._ctrl.import_params(path)
             return self._ok(records=records, path=path)
         except Exception as e:
             return self._err(e)
@@ -117,7 +119,7 @@ class Api:
             path = self._save_dialog('法人参数.xlsx')
             if not path:
                 return self._ok(cancelled=True)
-            self.ctrl.export_params(path)
+            self._ctrl.export_params(path)
             return self._ok(path=path)
         except Exception as e:
             return self._err(e)
@@ -125,7 +127,7 @@ class Api:
     def update_params(self, changes):
         """界面批量编辑保存 changes: [{code, field, value}]；返回 {records, warnings}"""
         try:
-            res = self.ctrl.update_params(changes)
+            res = self._ctrl.update_params(changes)
             return self._ok(records=res['records'], warnings=res['warnings'])
         except Exception as e:
             return self._err(e)
@@ -133,20 +135,20 @@ class Api:
     # ── 测算 ──────────────────────────────────────────────
     def run_compute(self):
         try:
-            stats = self.ctrl.run_compute()
+            stats = self._ctrl.run_compute()
             return self._ok(stats=stats)
         except Exception as e:
             return self._err(e)
 
     def get_summary(self):
         try:
-            return self._ok(records=self.ctrl.get_summary())
+            return self._ok(records=self._ctrl.get_summary())
         except Exception as e:
             return self._err(e)
 
     def get_detail(self, code=None):
         try:
-            return self._ok(records=self.ctrl.get_detail(code))
+            return self._ok(records=self._ctrl.get_detail(code))
         except Exception as e:
             return self._err(e)
 
@@ -155,7 +157,7 @@ class Api:
             path = self._save_dialog('法人价格测算_输出.xlsx')
             if not path:
                 return self._ok(cancelled=True)
-            self.ctrl.export_excel(path)
+            self._ctrl.export_excel(path)
             return self._ok(path=path)
         except Exception as e:
             return self._err(e)
